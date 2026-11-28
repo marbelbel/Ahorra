@@ -1,10 +1,11 @@
 
-name: Ahorra+ Build
+name: Ahorra+ Android Build
 
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,20 +24,55 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Descomprimir proyecto
-        run: |
-          mkdir proyecto
-          unzip AhorraPlus-Android-1.3.0.zip -d proyecto
-          find proyecto -name gradlew -type f
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Compilar aplicación
+      - name: Buscar y descomprimir Ahorra+
         run: |
-          cd proyecto
-          GRADLEW=$(find . -name gradlew -type f | head -n 1)
-          test -n "$GRADLEW"
-          cd "$(dirname "$GRADLEW")"
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          ZIP_PATH=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+
+          if [ -z "$ZIP_PATH" ]; then
+            echo "ERROR: No se encuentra el ZIP en la raíz."
+            exit 1
+          fi
+
+          echo "ZIP encontrado: $ZIP_PATH"
+          mkdir proyecto
+          unzip -q "$ZIP_PATH" -d proyecto
+
+      - name: Localizar proyecto Gradle
+        run: |
+          SETTINGS=$(find proyecto -type f \( \
+            -name "settings.gradle" -o \
+            -name "settings.gradle.kts" \
+          \) | head -n 1)
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: No se encuentra settings.gradle."
+            echo "Contenido del ZIP:"
+            find proyecto -maxdepth 5 -type f | head -200
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Proyecto encontrado: $PROJECT_DIR"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar APK
+        run: |
+          cd "$PROJECT_DIR"
+
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4

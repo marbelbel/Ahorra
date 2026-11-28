@@ -1,0 +1,47 @@
+
+name: Ahorra+ Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Descomprimir proyecto
+        run: |
+          mkdir proyecto
+          unzip AhorraPlus-Android-1.3.0.zip -d proyecto
+          find proyecto -name gradlew -type f
+
+      - name: Compilar aplicación
+        run: |
+          cd proyecto
+          GRADLEW=$(find . -name gradlew -type f | head -n 1)
+          test -n "$GRADLEW"
+          cd "$(dirname "$GRADLEW")"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ahorra-Plus-APK
+          path: proyecto/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
